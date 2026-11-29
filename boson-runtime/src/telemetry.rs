@@ -104,6 +104,33 @@ pub fn log_runtime_ready(runtime_label: &str) {
     );
 }
 
+/// Record failed jobs removed by the retention sweep.
+pub fn log_failed_sweep(count: u64, runtime_label: &str) {
+    if count == 0 {
+        return;
+    }
+    ops_log().log_event(
+        "boson_runtime_log",
+        &json!({
+            "event": "failed_sweep",
+            "count": count,
+            "runtime": runtime_label,
+        }),
+    );
+}
+
+/// Record a failed retention sweep pass.
+pub fn log_failed_sweep_error(message: &str, runtime_label: &str) {
+    ops_log().log_event(
+        "boson_runtime_log",
+        &json!({
+            "event": "failed_sweep_error",
+            "error": message,
+            "runtime": runtime_label,
+        }),
+    );
+}
+
 /// Record expired lease reclaims.
 pub fn log_lease_reclaim(count: usize, runtime_label: &str) {
     if count == 0 {

@@ -342,6 +342,7 @@ pub async fn run_background_drain(
             worker_poll_interval_ms: drain.poll_interval_ms,
             skip_run_persistence: std::env::var("BOSON_SKIP_RUN_ROWS")
                 .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes")),
+            failed_retention: None,
         };
         spawn_worker(
             Arc::clone(&backend),

@@ -48,6 +48,7 @@ impl BosonBuilder {
             self.runtime_label.clone(),
             self.worker_pools.clone(),
             self.worker_poll_interval_ms,
+            self.failed_retention,
         )
     }
 
