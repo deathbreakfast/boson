@@ -365,3 +365,99 @@ async fn handler_panic_marks_job_failed() {
         "expected handler panicked message, got: {msg}"
     );
 }
+
+static REFUSED_HANDLER_RUNS: AtomicUsize = AtomicUsize::new(0);
+
+/// Factory whose dispatch-time access check always fails.
+struct RefusingFactory;
+impl ExecutionContextFactory for RefusingFactory {
+    fn build(
+        &self,
+        actor_json: &serde_json::Value,
+    ) -> Result<Box<dyn ExecutionContext>, IdentityError> {
+        TestFactory.build(actor_json)
+    }
+
+    fn build_for_job(
+        &self,
+        job: &boson_core::Job,
+    ) -> boson_core::Result<Box<dyn ExecutionContext>> {
+        Err(boson_core::BosonError::Refused {
+            action: "run".into(),
+            resource: format!("task {}", job.task_name),
+        })
+    }
+}
+
+fn refused_task(
+    _ctx: Box<dyn ExecutionContext>,
+    _params: serde_json::Value,
+) -> Pin<Box<dyn Future<Output = boson_core::Result<()>> + Send + 'static>> {
+    Box::pin(async {
+        REFUSED_HANDLER_RUNS.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    })
+}
+
+#[tokio::test]
+async fn refused_build_ends_job_without_retry() {
+    REFUSED_HANDLER_RUNS.store(0, Ordering::SeqCst);
+    let backend: Arc<dyn QueueBackend> = Arc::new(MemQueueBackend::new());
+    let mut registry = TaskRegistry::new();
+    let defaults = TaskDefaults {
+        priority: 1,
+        pool: "global",
+        retry: RetryPolicy {
+            max_attempts: 3,
+            base_delay_ms: 0,
+            backoff_multiplier: 2.0,
+            max_delay_ms: 1000,
+        },
+        rate: RateLimitPolicy {
+            max_in_flight: 0,
+            max_enqueue_per_second: 0,
+        },
+    };
+    let desc: &'static TaskDescriptor = Box::leak(Box::new(TaskDescriptor::with_defaults(
+        "guarded",
+        refused_task,
+        "{}",
+        0,
+        defaults,
+    )));
+    registry.register(desc);
+    let (boson, manual) = Boson::builder()
+        .queue_backend(backend)
+        .execution_context_factory(RefusingFactory)
+        .registry(Arc::new(registry))
+        .without_worker()
+        .build_manual()
+        .expect("build");
+
+    let job_id = boson
+        .enqueue(
+            "guarded",
+            serde_json::json!({"User": {"id": "u1"}}),
+            serde_json::json!({}),
+            None,
+        )
+        .await
+        .expect("enqueue");
+    assert!(manual.try_run_next().await);
+
+    let job = boson.get_job(&job_id).await.unwrap().expect("job");
+    assert_eq!(job.status, JobStatus::Failed);
+    assert_eq!(job.attempt, 1);
+
+    let runs = boson.list_runs(Some(&job_id), 0, 8).await.expect("runs");
+    assert_eq!(runs.len(), 1, "exactly one run: {runs:?}");
+    assert_eq!(runs[0].status, boson_core::RunStatus::Refused);
+    let msg = runs[0].error_message.as_deref().unwrap_or("");
+    assert!(
+        msg.contains("`run`") && msg.contains("task guarded"),
+        "run should name the missing action: {msg}"
+    );
+
+    assert!(!manual.try_run_next().await, "refused job must not requeue");
+    assert_eq!(REFUSED_HANDLER_RUNS.load(Ordering::SeqCst), 0);
+}

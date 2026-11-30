@@ -1,8 +1,9 @@
 //! Identity reconstruction at the task handler boundary.
 //!
 //! When a job is enqueued, Boson stores `actor_json` on the job record. When a worker dispatches
-//! the job, it calls [`ExecutionContextFactory::build`] to reconstruct handler context from that
-//! JSON. Task handlers (including those defined with `#[boson::task]`) receive the result as
+//! the job, it calls [`ExecutionContextFactory::build_for_job`] (which defaults to
+//! [`ExecutionContextFactory::build`]) to reconstruct handler context from that JSON. A factory
+//! that returns [`BosonError::Refused`] from `build_for_job` ends the job without a retry. Task handlers (including those defined with `#[boson::task]`) receive the result as
 //! `Box<dyn ExecutionContext>`.
 //!
 //! # In task handlers
@@ -55,7 +56,8 @@
 
 use serde_json::Value;
 
-use crate::error::IdentityError;
+use crate::error::{BosonError, IdentityError};
+use crate::models::Job;
 
 /// Opaque execution context for task handlers.
 ///
@@ -107,6 +109,23 @@ pub trait ExecutionContextFactory: Send + Sync {
     ///
     /// Returns [`IdentityError`] when actor JSON cannot be mapped to application context.
     fn build(&self, actor_json: &Value) -> Result<Box<dyn ExecutionContext>, IdentityError>;
+
+    /// Build context for dispatching `job`. The worker calls this, not [`build`](Self::build).
+    ///
+    /// The default calls [`build`](Self::build) with `job.actor_json` and reports its error as
+    /// [`BosonError::Internal`], which goes through the task's retry policy. Override it when the
+    /// factory needs the task type, for example to re-check that the actor may still run it.
+    /// Return [`BosonError::Refused`] when that check fails: the worker records the run as
+    /// [`RunStatus::Refused`](crate::RunStatus::Refused) and ends the job without a retry.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BosonError::Refused`] when the actor lacks a required action, or any other
+    /// [`BosonError`] when context cannot be built.
+    fn build_for_job(&self, job: &Job) -> Result<Box<dyn ExecutionContext>, BosonError> {
+        self.build(&job.actor_json)
+            .map_err(|e| BosonError::internal_source("execution context build failed", e))
+    }
 }
 
 /// Default factory that wraps actor JSON in a labeled [`ExecutionContext`].
@@ -222,6 +241,37 @@ mod tests {
         let ctx = factory.build(&actor).expect("ok");
         assert_eq!(ctx.label(), "system");
         assert_eq!(ctx.actor_json(), &actor);
+    }
+
+    fn job_with_actor(actor_json: Value) -> Job {
+        Job::new(
+            "echo",
+            actor_json,
+            serde_json::json!({}),
+            0,
+            "default",
+            0,
+            None,
+        )
+    }
+
+    #[test]
+    fn default_build_for_job_delegates_to_build() {
+        let actor = serde_json::json!({"System": {"operation": "t"}});
+        let ctx = TestFactory
+            .build_for_job(&job_with_actor(actor.clone()))
+            .expect("ok");
+        assert_eq!(ctx.label(), "system");
+        assert_eq!(ctx.actor_json(), &actor);
+    }
+
+    #[test]
+    fn default_build_for_job_reports_build_error_as_internal() {
+        let err = TestFactory
+            .build_for_job(&job_with_actor(serde_json::json!({"user": "alice"})))
+            .err()
+            .expect("build should fail");
+        assert!(matches!(err, BosonError::Internal { .. }), "{err:?}");
     }
 
     #[test]

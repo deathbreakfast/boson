@@ -49,6 +49,7 @@ pub const fn run_status_to_str(status: RunStatus) -> &'static str {
         RunStatus::Failed => "failed",
         RunStatus::Canceled => "canceled",
         RunStatus::Timeout => "timeout",
+        RunStatus::Refused => "refused",
     }
 }
 
@@ -60,6 +61,7 @@ pub fn parse_run_status(s: &str) -> boson_core::Result<RunStatus> {
         "failed" => Ok(RunStatus::Failed),
         "canceled" => Ok(RunStatus::Canceled),
         "timeout" => Ok(RunStatus::Timeout),
+        "refused" => Ok(RunStatus::Refused),
         other => Err(boson_core::BosonError::backend(format!(
             "sql backend: unknown run status: {other}"
         ))),
@@ -172,4 +174,26 @@ pub fn task_config_to_binds(config: &TaskConfig) -> boson_core::Result<(String, 
         serde_json::to_string(&config.retry_policy)?,
         serde_json::to_string(&rate)?,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_run_status, run_status_to_str};
+    use boson_core::RunStatus;
+
+    #[test]
+    fn run_status_round_trips_through_sql_text() {
+        for status in [
+            RunStatus::Running,
+            RunStatus::Success,
+            RunStatus::Failed,
+            RunStatus::Canceled,
+            RunStatus::Timeout,
+            RunStatus::Refused,
+        ] {
+            let text = run_status_to_str(status);
+            assert_eq!(text, status.to_string());
+            assert_eq!(parse_run_status(text).expect("parse"), status);
+        }
+    }
 }
