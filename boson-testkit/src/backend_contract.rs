@@ -706,7 +706,9 @@ pub async fn filtered_jobs_paging_10k(b: Arc<dyn QueueBackend>, _env: &BackendEn
         ..seed.task(0)
     };
     let keep = |i: usize| {
-        i % 6 == 0 && matches!(status(i), JobStatus::Failed | JobStatus::Success) && !dropped(i)
+        i.is_multiple_of(6)
+            && matches!(status(i), JobStatus::Failed | JobStatus::Success)
+            && !dropped(i)
     };
     seed.check(b, filter, keep, "status set + task + pool")
         .await;
@@ -724,7 +726,7 @@ pub async fn filtered_jobs_paging_10k(b: Arc<dyn QueueBackend>, _env: &BackendEn
         created_to: Some(keyset_time(seed.base, 6_000)),
         ..seed.task(0)
     };
-    let keep = |i: usize| i % 2 == 0 && (3_000..6_000).contains(&i) && !dropped(i);
+    let keep = |i: usize| i.is_multiple_of(2) && (3_000..6_000).contains(&i) && !dropped(i);
     seed.check(b, filter, keep, "time range").await;
 
     let with_id = |m: String| JobFilter {
@@ -787,7 +789,8 @@ pub async fn filtered_runs_paging_and_count(b: Arc<dyn QueueBackend>, _env: &Bac
                 ..RunFilter::default()
             },
             Box::new(move |i| {
-                i % 2 == 0 && matches!(status_of(i), RunStatus::Failed | RunStatus::Timeout)
+                i.is_multiple_of(2)
+                    && matches!(status_of(i), RunStatus::Failed | RunStatus::Timeout)
             }),
             "status set incl. timeout + task",
         ),
