@@ -3,4 +3,5 @@
 # same ignore already used in higgs/deny.toml elsewhere in the fleet).
 # RUSTSEC-2026-0459: libsqlite3-sys via sqlx-sqlite, temporary until the sqlx bump (security:RUSTSEC-2026-0459).
 # RUSTSEC-2026-0543: chrono unmaintained, temporary until jiff/time (security:RUSTSEC-2026-0543).
-ignore = ["RUSTSEC-2023-0071", "RUSTSEC-2026-0459", "RUSTSEC-2026-0543"]
+# RUSTSEC-2026-0620: curve25519-dalek 4.x AVX-512 backend only (nightly); no 4.x fix, needs 5.1 via dependents (security:RUSTSEC-2026-0620).
+ignore = ["RUSTSEC-2023-0071", "RUSTSEC-2026-0459", "RUSTSEC-2026-0543", "RUSTSEC-2026-0620"]
