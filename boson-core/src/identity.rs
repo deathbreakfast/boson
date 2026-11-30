@@ -3,7 +3,8 @@
 //! When a job is enqueued, Boson stores `actor_json` on the job record. When a worker dispatches
 //! the job, it calls [`ExecutionContextFactory::build_for_job`] (which defaults to
 //! [`ExecutionContextFactory::build`]) to reconstruct handler context from that JSON. A factory
-//! that returns [`BosonError::Refused`] from `build_for_job` ends the job without a retry. Task handlers (including those defined with `#[boson::task]`) receive the result as
+//! that returns [`BosonError::Refused`] from `build_for_job` ends the job without a retry.
+//! Task handlers (including those defined with `#[boson::task]`) receive the result as
 //! `Box<dyn ExecutionContext>`.
 //!
 //! # In task handlers
