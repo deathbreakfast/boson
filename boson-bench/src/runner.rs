@@ -87,6 +87,7 @@ fn worker_settings_for(matrix: &MatrixSpec, cfg: &BenchRunConfig) -> WorkerSetti
         worker_poll_interval_ms: cfg.drain.poll_interval_ms,
         skip_run_persistence: std::env::var("BOSON_SKIP_RUN_ROWS")
             .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes")),
+        failed_retention: None,
     }
 }
 

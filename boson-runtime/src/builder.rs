@@ -98,6 +98,7 @@ pub struct BosonBuilder {
     pub(crate) runtime_label: Option<String>,
     pub(crate) worker_pools: Option<Vec<String>>,
     pub(crate) worker_poll_interval_ms: Option<u64>,
+    pub(crate) failed_retention: Option<chrono::Duration>,
     pub(crate) idempotency_mode: boson_core::IdempotencyMode,
     pub(crate) actor_policy: ActorPolicyChoice,
 }
@@ -169,6 +170,38 @@ impl BosonBuilder {
     #[must_use]
     pub const fn worker_poll_interval_ms(mut self, ms: u64) -> Self {
         self.worker_poll_interval_ms = Some(ms);
+        self
+    }
+
+    /// Have the worker hard-delete failed jobs older than `retention`, once at start and then hourly.
+    ///
+    /// Off by default: [`QueueBackend::sweep_failed`](boson_core::QueueBackend::sweep_failed) is
+    /// the only hard delete, so a host opts in. Pass
+    /// [`DEFAULT_FAILED_RETENTION`](boson_core::DEFAULT_FAILED_RETENTION) for the standard 14
+    /// days. Env: `BOSON_FAILED_RETENTION_DAYS`. A backend without sweep support logs an error each pass.
+    ///
+    /// # Example
+    ///
+    /// ```rust,no_run
+    /// use std::sync::Arc;
+    ///
+    /// use boson_backend_mem::MemQueueBackend;
+    /// use boson_core::{JsonExecutionContextFactory, DEFAULT_FAILED_RETENTION};
+    /// use boson_runtime::Boson;
+    ///
+    /// # fn main() -> boson_core::Result<()> {
+    /// let _boson = Boson::builder()
+    ///     .queue_backend(Arc::new(MemQueueBackend::new()))
+    ///     .execution_context_factory(JsonExecutionContextFactory)
+    ///     .failed_retention(DEFAULT_FAILED_RETENTION)
+    ///     .auto_registry()
+    ///     .build()?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub const fn failed_retention(mut self, retention: chrono::Duration) -> Self {
+        self.failed_retention = Some(retention);
         self
     }
 
