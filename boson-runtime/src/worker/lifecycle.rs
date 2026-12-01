@@ -47,6 +47,11 @@ pub async fn finish_job_execution<H: RunLifecycleHost>(
         }
         Err(e) => {
             let err_msg = sanitize_error_message(&e.to_string());
+            // Refused at dispatch: record why and end the job; never retry.
+            if matches!(e, BosonError::Refused { .. }) {
+                finish_refused(host, &run_id, job, err_msg, duration_ms).await;
+                return;
+            }
             // Cooperative cancel: do not retry; keep job Canceled.
             if err_msg.contains("job canceled") {
                 let _ = host
@@ -107,6 +112,23 @@ pub async fn finish_job_execution<H: RunLifecycleHost>(
             }
         }
     }
+}
+
+/// Record a [`RunStatus::Refused`] run and end the job as failed, skipping the retry policy.
+async fn finish_refused<H: RunLifecycleHost>(
+    host: &H,
+    run_id: &str,
+    job: Job,
+    err_msg: String,
+    duration_ms: i64,
+) {
+    telemetry::record_task_failed(&job.task_name, &job.job_id, run_id, &err_msg, false);
+    let _ = host
+        .record_run_finish(run_id, RunStatus::Refused, Some(duration_ms), Some(err_msg))
+        .await;
+    let mut refused = job;
+    refused.status = JobStatus::Failed;
+    host.put_job(refused).await;
 }
 
 pub async fn sleep_retry_delay(delay_ms: u64) {

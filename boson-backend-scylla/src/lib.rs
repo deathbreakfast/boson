@@ -1138,6 +1138,7 @@ fn parse_run_status(s: &str) -> Result<RunStatus> {
         "failed" => Ok(RunStatus::Failed),
         "canceled" => Ok(RunStatus::Canceled),
         "timeout" => Ok(RunStatus::Timeout),
+        "refused" => Ok(RunStatus::Refused),
         other => Err(BosonError::backend(format!("unknown run status: {other}"))),
     }
 }

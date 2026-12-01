@@ -157,6 +157,12 @@ impl WorkerEngine {
                     return;
                 }
                 telemetry::record_task_failed(&job.task_name, &job.job_id, &run_id, &msg, false);
+                if matches!(e, BosonError::Refused { .. }) {
+                    let mut refused = job;
+                    refused.status = JobStatus::Failed;
+                    self.upsert_job(refused).await;
+                    return;
+                }
                 let _ = self.backend.revert_job_to_queued(&job.job_id).await;
             }
         }
