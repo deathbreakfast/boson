@@ -19,6 +19,9 @@ use super::lifecycle::{finish_job_execution, sleep_retry_delay, RunLifecycleHost
 use crate::registry::TaskRegistry;
 use crate::telemetry;
 
+/// Pause between failed-job sweeps.
+const FAILED_SWEEP_INTERVAL: Duration = Duration::from_secs(3600);
+
 /// Handle to a spawned worker task (optional join).
 #[derive(Debug)]
 pub struct WorkerHandle {
@@ -154,6 +157,12 @@ impl WorkerEngine {
                     return;
                 }
                 telemetry::record_task_failed(&job.task_name, &job.job_id, &run_id, &msg, false);
+                if matches!(e, BosonError::Refused { .. }) {
+                    let mut refused = job;
+                    refused.status = JobStatus::Failed;
+                    self.upsert_job(refused).await;
+                    return;
+                }
                 let _ = self.backend.revert_job_to_queued(&job.job_id).await;
             }
         }
@@ -183,6 +192,19 @@ impl WorkerEngine {
             {
                 self.drive_run(job, lease_id).await;
             }
+        }
+    }
+
+    async fn sweep_failed_jobs(self: Arc<Self>, retention: chrono::Duration) {
+        loop {
+            match self.backend.sweep_failed(Utc::now() - retention).await {
+                Ok(count) => telemetry::log_failed_sweep(count, &self.worker.runtime_label),
+                Err(e) => telemetry::log_failed_sweep_error(
+                    &boson_core::sanitize_error_message(&e.to_string()),
+                    &self.worker.runtime_label,
+                ),
+            }
+            sleep(FAILED_SWEEP_INTERVAL).await;
         }
     }
 
@@ -258,6 +280,12 @@ pub fn spawn_worker(
         let reaper = Arc::clone(&engine);
         tokio::spawn(async move {
             reaper.reap_expired_leases().await;
+        });
+    }
+    if let Some(retention) = engine.worker.failed_retention {
+        let sweeper = Arc::clone(&engine);
+        tokio::spawn(async move {
+            sweeper.sweep_failed_jobs(retention).await;
         });
     }
     tokio::spawn(async move {

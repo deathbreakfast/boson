@@ -361,6 +361,7 @@ impl BootstrapSession {
                     worker_pools: None,
                     worker_poll_interval_ms: poll_interval_ms,
                     skip_run_persistence: false,
+                    failed_retention: None,
                 },
             );
         }

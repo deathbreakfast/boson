@@ -47,9 +47,7 @@ pub async fn execute_job(
             actual: descriptor.signature_hash.to_string(),
         });
     }
-    let inner = identity
-        .build(&job.actor_json)
-        .map_err(|e| BosonError::internal_source("execution context build failed", e))?;
+    let inner = identity.build_for_job(job)?;
     let ctx = Box::new(DispatchAttemptContext {
         inner,
         attempt: job.attempt.cast_unsigned(),

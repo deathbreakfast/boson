@@ -20,6 +20,12 @@ pub enum RunStatus {
     ///
     /// Reserved for future worker timeout support; not set by the current runtime.
     Timeout,
+    /// The actor lacked an action the task needs when the run started.
+    ///
+    /// Set when [`ExecutionContextFactory::build_for_job`](crate::ExecutionContextFactory::build_for_job)
+    /// returns [`BosonError::Refused`](crate::BosonError::Refused). The run's `error_message`
+    /// names the missing action, and the job ends without a retry.
+    Refused,
 }
 
 impl std::fmt::Display for RunStatus {
@@ -30,6 +36,7 @@ impl std::fmt::Display for RunStatus {
             Self::Failed => write!(f, "failed"),
             Self::Canceled => write!(f, "canceled"),
             Self::Timeout => write!(f, "timeout"),
+            Self::Refused => write!(f, "refused"),
         }
     }
 }
@@ -72,5 +79,19 @@ impl Run {
             duration_ms: None,
             error_message: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RunStatus;
+
+    #[test]
+    fn refused_status_display_matches_serde() {
+        assert_eq!(RunStatus::Refused.to_string(), "refused");
+        let json = serde_json::to_string(&RunStatus::Refused).expect("serialize");
+        assert_eq!(json, "\"refused\"");
+        let back: RunStatus = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(back, RunStatus::Refused);
     }
 }

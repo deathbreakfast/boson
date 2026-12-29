@@ -70,6 +70,20 @@ pub enum BosonError {
     /// Named queue backend not registered on the router.
     #[error("unknown queue backend: {0}")]
     UnknownBackend(String),
+
+    /// The job's actor lacks an action it needs on a resource.
+    ///
+    /// Returned by [`ExecutionContextFactory::build_for_job`](crate::ExecutionContextFactory::build_for_job)
+    /// when a dispatch-time access check fails. The worker records the run as
+    /// [`RunStatus::Refused`](crate::RunStatus::Refused) and ends the job without a retry,
+    /// whatever the task's retry policy says.
+    #[error("refused: missing action `{action}` on {resource}")]
+    Refused {
+        /// The action the actor is missing (for example `run`).
+        action: String,
+        /// The resource the action was checked against (for example a task type).
+        resource: String,
+    },
 }
 
 impl BosonError {

@@ -161,6 +161,7 @@ fn spawn_completed_workers(
             worker_pools: cfg.worker_fleet.worker_pools.clone(),
             worker_poll_interval_ms: cfg.drain.poll_interval_ms,
             skip_run_persistence: false,
+            failed_retention: None,
         };
         spawn_worker(
             Arc::clone(backend),

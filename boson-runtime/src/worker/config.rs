@@ -53,6 +53,10 @@ pub struct WorkerSettings {
     pub worker_poll_interval_ms: u64,
     /// Skip persisting run rows on the hot path (bench / throughput mode).
     pub skip_run_persistence: bool,
+    /// Age after which the worker hard-deletes failed jobs (see
+    /// [`QueueBackend::sweep_failed`](boson_core::QueueBackend::sweep_failed)); `None` (default)
+    /// never sweeps. Env: `BOSON_FAILED_RETENTION_DAYS`.
+    pub failed_retention: Option<chrono::Duration>,
 }
 
 impl WorkerSettings {
@@ -66,6 +70,7 @@ impl WorkerSettings {
             worker_pools: resolve_worker_pools_from_env(),
             worker_poll_interval_ms: resolve_worker_poll_interval_from_env(),
             skip_run_persistence: resolve_skip_run_persistence_from_env(),
+            failed_retention: None,
         }
     }
 
@@ -76,6 +81,7 @@ impl WorkerSettings {
         runtime_label: Option<String>,
         worker_pools: Option<Vec<String>>,
         worker_poll_interval_ms: Option<u64>,
+        failed_retention: Option<chrono::Duration>,
     ) -> Self {
         Self {
             worker_id: worker_id.unwrap_or_else(resolve_worker_id_from_env),
@@ -85,6 +91,7 @@ impl WorkerSettings {
             worker_poll_interval_ms: worker_poll_interval_ms
                 .unwrap_or_else(resolve_worker_poll_interval_from_env),
             skip_run_persistence: resolve_skip_run_persistence_from_env(),
+            failed_retention: failed_retention.or_else(resolve_failed_retention_from_env),
         }
     }
 
@@ -134,4 +141,31 @@ fn resolve_worker_poll_interval_from_env() -> u64 {
 fn resolve_skip_run_persistence_from_env() -> bool {
     std::env::var("BOSON_SKIP_RUN_ROWS")
         .is_ok_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+}
+
+fn resolve_failed_retention_from_env() -> Option<chrono::Duration> {
+    parse_retention_days(std::env::var("BOSON_FAILED_RETENTION_DAYS").ok().as_deref())
+}
+
+fn parse_retention_days(raw: Option<&str>) -> Option<chrono::Duration> {
+    raw.and_then(|s| s.trim().parse::<i64>().ok())
+        .filter(|days| *days > 0)
+        .and_then(chrono::Duration::try_days)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_retention_days;
+
+    #[test]
+    fn retention_days_parse() {
+        assert_eq!(
+            parse_retention_days(Some("14")),
+            Some(chrono::Duration::days(14))
+        );
+        assert_eq!(parse_retention_days(Some("0")), None);
+        assert_eq!(parse_retention_days(Some("-3")), None);
+        assert_eq!(parse_retention_days(Some("abc")), None);
+        assert_eq!(parse_retention_days(None), None);
+    }
 }
